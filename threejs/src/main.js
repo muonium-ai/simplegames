@@ -1,10 +1,15 @@
 import './style.css'
+import { fullscreenControls } from './fullscreen.js'
+import { cameraPanel, cameraControls } from './camera.js'
+import { videoControls } from './video.js'
 import { games } from './catalog.js'
 let routeVersion = 0
 const $ = (s) => document.querySelector(s),
   main = $('#main'),
   tools = $('#tools')
 const icons = {
+  expand: 'M4 9V4H9 M15 4H20V9 M20 15V20H15 M9 20H4V15',
+  shrink: 'M9 4V9H4 M20 9H15V4 M15 20V15H20 M4 15H9V20',
   star: 'M12 3 15 9 22 10 17 15 18 22 12 18.5 6 22 7 15 2 10 9 9Z',
   search: 'M20 20 15 15 M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10Z',
   shuffle:
@@ -196,7 +201,9 @@ function openGame(info, { create, settings, Stage }) {
     '</span><button id="pause" class="soft"></button><button id="reset" class="primary">' +
     icon('reset') +
     ' Restart</button></div>' +
-    '<div class="playarea"><section><div id="board"><div id="mount"></div><div id="overlay" hidden><strong></strong><button class="light"></button></div></div><div id="controls"></div></section>' +
+    '<div class="playarea"><section id="player"><div class="screen-bar"><span id="screen-score"></span><button id="screen-tools" aria-expanded="false" aria-controls="studio">Camera & video</button><button id="screen-keys">Controls</button><button id="fullscreen"></button></div><div id="board"><div id="mount"></div><div id="overlay" hidden><strong></strong><button class="light"></button></div></div><div id="controls"></div><div id="studio" class="studio">' +
+    cameraPanel +
+    '<div class="record-row"><small>1080p · 24 fps</small><button id="record" class="soft">Record MP4</button></div></div><div id="video-status" role="status"></div></section>' +
     '<aside><div class="stats"><small id="statLabel"></small><strong id="score"></strong><p id="status" aria-live="polite"></p></div><h3>How to play</h3><p>' +
     info.help +
     '</p><div id="options">' +
@@ -231,22 +238,27 @@ function openGame(info, { create, settings, Stage }) {
   let g, paused, ready, dirty, last, accumulator, anchor, pgn, frameCount
   const interactive = ['snake', 'bricks', 'tetris', 'pong', 'flappybird', 'spaceinvaders', 'asteroid']
   const modeValue = () => Number($('select')?.value || 0)
+  const camera = cameraControls(canvas, stage, () => {
+    dirty = true
+  })
   const point = (e) => {
     const b = canvas.getBoundingClientRect()
-    return [
-      Math.max(0, Math.min(g.w - 0.0001, ((e.clientX - b.left) * g.w) / b.width)),
-      Math.max(0, Math.min(g.h - 0.0001, ((e.clientY - b.top) * g.h) / b.height)),
-    ]
+    return stage.point((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height)
   }
   const measure = () => {
-    const scale = Math.min(board.clientWidth / g.w, board.clientHeight / g.h)
-    const w = Math.floor(g.w * scale),
-      h = Math.floor(g.h * scale)
+    let w = board.clientWidth,
+      h = board.clientHeight
+    if (video.active) {
+      w = Math.min(w, (h * 16) / 9)
+      h = (w * 9) / 16
+    }
     canvas.style.width = w + 'px'
     canvas.style.height = h + 'px'
-    stage.resize(w, h)
+    stage.resize(w, h, video.active)
     dirty = true
   }
+  const video = videoControls(canvas, id, measure)
+  const screen = fullscreenControls($('#player'), icon)
   function reset() {
     stage.clearModel()
     g = create(id, seed, modeValue())
@@ -305,6 +317,7 @@ function openGame(info, { create, settings, Stage }) {
   }
   function sync() {
     $('#score').textContent = g.score
+    $('#screen-score').textContent = $('#statLabel').textContent + ' ' + g.score
     $('#status').textContent = g.status || 'Seed ' + seed
     const label = g.result || (paused ? 'Paused' : ready ? 'Ready?' : '')
     overlay.hidden = !label
@@ -384,23 +397,44 @@ function openGame(info, { create, settings, Stage }) {
     }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
+    if (camera.down(e)) return
     if (paused || g.result) return
+    const hit = point(e)
+    if (!hit) {
+      anchor = null
+      return
+    }
+    const [x, y] = hit
+    if (x < 0 || x >= g.w || y < 0 || y >= g.h) return
     ready = false
     canvas.setPointerCapture(e.pointerId)
-    anchor = point(e)
+    anchor = [x, y]
     g.tap?.(...anchor, e.button === 2 || e.shiftKey)
     dirty = true
     sync()
   }
   canvas.onpointermove = (e) => {
+    if (camera.move(e)) return
     if (anchor && !paused && !g.result) {
-      g.drag?.(...point(e))
+      const hit = point(e)
+      if (!hit) {
+        anchor = null
+        return
+      }
+      const [x, y] = hit
+      g.drag?.(Math.max(0, Math.min(g.w - 0.0001, x)), Math.max(0, Math.min(g.h - 0.0001, y)))
       dirty = true
     }
   }
   canvas.onpointerup = (e) => {
+    if (camera.up(e)) return
     if (anchor && !paused && !g.result) {
-      const [x, y] = point(e),
+      const hit = point(e)
+      if (!hit) {
+        anchor = null
+        return
+      }
+      const [x, y] = hit,
         dx = x - anchor[0],
         dy = y - anchor[1]
       if (Math.hypot(dx, dy) > 0.2) g.swipe?.(dx, dy)
@@ -410,10 +444,16 @@ function openGame(info, { create, settings, Stage }) {
     }
     anchor = null
   }
-  canvas.onpointercancel = () => (anchor = null)
+  canvas.onpointercancel = (e) => {
+    if (!camera.up(e)) anchor = null
+  }
   function animate(now) {
-    const elapsed = Math.min(0.1, (now - last) / 1000)
+    const elapsed = video.elapsed(now, Math.min(0.1, (now - last) / 1000))
     last = now
+    if (elapsed === null) {
+      raf = requestAnimationFrame(animate)
+      return
+    }
     if (!ready && !paused && !g.result) {
       accumulator += elapsed
       while (accumulator >= 1 / 120 && !g.result) {
@@ -424,18 +464,20 @@ function openGame(info, { create, settings, Stage }) {
       if (g.update && (!g.canAuto || g.auto || interactive.includes(id))) dirty = true
     }
     if (dirty) {
-      stage.begin(g.w, g.h, g.bg)
+      stage.begin(g.w, g.h, g.bg, id)
       g.paint(stage)
       stage.end()
       dirty = false
       if (g.result || frameCount % 8 < 3) sync()
     }
+    video.capture()
     raf = requestAnimationFrame(animate)
   }
   reset()
   const observer = new ResizeObserver(measure)
   observer.observe(board)
   session = {
+    screen,
     press,
     game: () => g,
     release: (k) => keys.delete(k),
@@ -445,6 +487,9 @@ function openGame(info, { create, settings, Stage }) {
     },
     destroy() {
       observer.disconnect()
+      screen.destroy()
+      camera.destroy()
+      video.destroy()
       stage.clearModel()
       canvas.remove()
     },
@@ -473,10 +518,17 @@ window.addEventListener('hashchange', route)
 const normalize = (k) => (k.length === 1 ? k.toLowerCase() : k)
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && session) {
-    location.hash = 'library'
+    if (e.repeat) return
+    if (session.screen.active()) session.screen.toggle()
+    else location.hash = 'library'
     return
   }
   if (!session || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select')) return
+  if (e.shiftKey && e.key === 'Enter') {
+    e.preventDefault()
+    if (!e.repeat) session.screen.toggle()
+    return
+  }
   if (e.target.matches('button,a') && [' ', 'Enter'].includes(e.key) && e.target.matches(':focus-visible'))
     return
   if (e.key === 'Tab') return

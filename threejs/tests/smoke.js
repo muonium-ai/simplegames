@@ -28,6 +28,22 @@ await browserTest(async (page, url) => {
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
+    if (id === 'minesweeper') {
+      // The center cell must stay selectable from either camera angle.
+      for (const [angle, remaining] of [
+        ['45', 9],
+        ['0', 10],
+      ]) {
+        await page.click('[data-mode=orbit]')
+        await page.locator('#orbit').fill('120')
+        await page.locator('#tilt').fill(angle)
+        await page.click('[data-mode=play]')
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+        await page.locator('canvas').click({ button: 'right' })
+        assert.match(await page.textContent('#status'), new RegExp('^' + remaining + ' mines left'))
+      }
+      await page.click('#home-view')
+    }
     if (id === 'chess-autoplay') {
       await page.waitForFunction(() => Number(document.querySelector('#score').textContent) > 0)
     }
@@ -58,6 +74,33 @@ await browserTest(async (page, url) => {
     await page.screenshot({ path: 'test-results/' + id + '.png' })
     assert.ok(colors > 2, id + ' empty canvas')
     assert.deepEqual(errors, [])
+    const route = page.url()
+    await page.click('#fullscreen')
+    await page.waitForSelector('#player.expanded')
+    await page.waitForFunction(() => document.querySelector('#board').clientHeight > innerHeight * 0.8)
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('#mount canvas')
+      const copy = document.createElement('canvas')
+      copy.width = 48
+      copy.height = 32
+      const ctx = copy.getContext('2d')
+      ctx.drawImage(canvas, 0, 0, 48, 32)
+      return new Set(new Uint32Array(ctx.getImageData(0, 0, 48, 32).data.buffer)).size > 2
+    })
+    if (id === '2048') {
+      await page.click('#screen-tools')
+      await page.click('[data-mode=orbit]')
+      await page.locator('#orbit').fill('45')
+      await page.click('#screen-tools')
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
+      await page.screenshot({ path: 'test-results/fullscreen.png' })
+      await page.keyboard.press('Escape')
+    } else await page.click('#fullscreen')
+    await page.waitForSelector('#player:not(.expanded)')
+    assert.equal(page.url(), route)
+    if (id === '2048') assert.equal(await page.inputValue('#orbit'), '45')
     await page.locator('#reset').click()
     await page.locator('#tools a').click()
     await page.waitForSelector('article')

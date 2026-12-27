@@ -61,9 +61,9 @@ export function timer(period, fn) {
 }
 export function stars(d, w, h) {
   for (let i = 0; i < 75; i++)
-    d.dot(mod(i * i * 7.53, w), mod(i * 3.816, h), i % 7 ? 0.021 : 0.04, i % 4 ? C.slate : C.muted, -0.6)
+    d.dot(mod(i * i * 7.53, w), mod(i * 3.816, h), i % 7 ? 0.021 : 0.04, i % 4 ? C.slate : C.muted, -0.08)
 }
 export function grid(d, w, h, color = C.base) {
-  for (let i = 1; i < w; i++) d.box(i, h / 2, 0.025, h, color, -0.5)
-  for (let j = 1; j < h; j++) d.box(w / 2, j, w, 0.025, color, -0.5)
+  for (let i = 1; i < w; i++) d.box(i, h / 2, 0.025, h, color, -0.09)
+  for (let j = 1; j < h; j++) d.box(w / 2, j, w, 0.025, color, -0.09)
 }

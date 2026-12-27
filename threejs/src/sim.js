@@ -56,7 +56,18 @@ export function life(seed) {
     g.status = (live ? 'Running' : 'Editing') + ' · ' + a.reduce((s, v) => s + v, 0) + ' cells'
   }
   g.paint = (d) =>
-    a.forEach((v, i) => d.box((i % w) + 0.5, Math.floor(i / w) + 0.5, 0.92, 0.92, v ? C.mint : C.ink))
+    a.forEach((v, i) =>
+      d.shape(
+        'block',
+        (i % w) + 0.5,
+        Math.floor(i / w) + 0.5,
+        0.92,
+        0.92,
+        v ? C.mint : C.ink,
+        v ? 0.24 : 0,
+        v ? 0.65 : 0.08,
+      ),
+    )
   return g
 }
 
@@ -178,7 +189,7 @@ export function cars(seed) {
       d.line(x, y, x + 0.2, track(cam + x + 0.2), 0.15, C.mint, -0.35)
     }
     pop.forEach((p, i) => {
-      let z = i * 0.29
+      let z = i * 0.045
       if (p.x < cam - 2 || p.x > cam + 28) return
       d.tile(p.x - cam, p.y, 2 * p.len + 0.46, 0.49, p.dead ? C.slate : p.color, z, p.a)
       d.tile(p.x - cam + 0.34 * Math.sin(p.a), p.y - 0.34 * Math.cos(p.a), p.len, 0.43, p.color, z, p.a)
@@ -188,7 +199,7 @@ export function cars(seed) {
         d.dot(x, y, p.rad, C.deep, z + 0.14)
         d.dot(x, y, p.rad * 0.47, C.white, z + 0.16)
       }
-      if (p === follow) d.text('▼', p.x - cam, p.y - 1.4, 0.55, C.ink, 5)
+      if (p === follow) d.text('▼', p.x - cam, p.y - 1.4, 0.55, C.ink, z + 0.24)
     })
   }
   return g

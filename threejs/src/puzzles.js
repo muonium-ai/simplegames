@@ -88,7 +88,7 @@ export function mergeGame(seed) {
         0xe5ff71,
       ]
       d.tile(x, y, 0.92, 0.92, colors[Math.min(11, n ? Math.log2(n) : 0)])
-      if (n) d.text(n, x, y, n > 999 ? 0.32 : n > 99 ? 0.39 : 0.52, C.deep, 0.3, 0.85)
+      if (n) d.text(n, x, y, n > 999 ? 0.32 : n > 99 ? 0.39 : 0.52, C.deep, 0.14, 0.85)
     })
   return g
 }
@@ -341,7 +341,7 @@ export function maze(seed, hex = false, size = 1) {
             y + Math.sin(a) * (hex ? 1 : Math.SQRT1_2),
           ]
           const a = (Math.PI * 2) / steps.length
-          d.line(...point(a * (i - 0.5)), ...point(a * (i + 0.5)), hex ? 0.085 : 0.066, C.cyan)
+          d.wall(...point(a * (i - 0.5)), ...point(a * (i + 0.5)), hex ? 0.085 : 0.066, C.cyan)
         }
     }
     d.tile(target.px, target.py, 0.54, 0.54, C.gold)

@@ -199,7 +199,7 @@ export function mines(seed, id, level = 0, method = 'Probability') {
       const x = (i % w) + 0.5,
         y = Math.floor(i / w) + 0.5,
         reveal = c.state === 1
-      d.tile(x, y, 0.94, 0.94, reveal ? C.ink : 0x577493)
+      d.tile(x, y, 0.94, 0.94, reveal ? C.ink : 0x577493, reveal ? -0.11 : 0)
       if (c.state === 2) {
         d.line(x - 0.17, y - 0.32, x - 0.17, y + 0.32, 0.07, C.white)
         d.shape('triangle', x, y - 0.14, 0.48, 0.51, C.gold, 0.31, 0.05, Math.PI / 2)
@@ -208,7 +208,7 @@ export function mines(seed, id, level = 0, method = 'Probability') {
         d.dot(x - 0.1, y - 0.09, 0.06, C.white, 0.76)
       } else if (reveal && c.count) d.text(c.count, x, y, 0.63, palette[c.count - 1])
       else if (show && !reveal)
-        d.text(Math.round(data.risk.get(i) * 100) + '%', x, y, 0.3, C.white, 0.65, 0.89)
+        d.text(Math.round(data.risk.get(i) * 100) + '%', x, y, 0.3, C.white, 0.14, 0.89)
     })
   return g
 }

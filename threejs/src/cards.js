@@ -6,14 +6,14 @@ const rank = (i) => (i % 13) + 1,
   red = (i) => suit(i) % 2
 function card(d, i, x, y, z = 0, up = true, active = false) {
   const c = red(i) ? 0xd3314d : C.deep
-  d.tile(x, y, 1.78, 2.46, active ? C.gold : C.white, z)
+  d.shape('tile', x, y, 1.78, 2.46, active ? C.gold : C.white, z, 0.05)
   if (!up) {
-    d.tile(x, y, 1.61, 2.29, C.blue, z + 0.16)
-    d.text('◆', x, y, 0.69, C.white, z + 0.33)
+    d.shape('tile', x, y, 1.61, 2.29, C.blue, z + 0.03, 0.01)
+    d.text('◆', x, y, 0.69, C.white, z + 0.04)
     return
   }
-  d.text(ranks[i % 13] + suits[suit(i)], x - 0.41, y - 0.93, 0.36, c, z + 0.2, 0.82)
-  d.text(suits[suit(i)], x, y + 0.15, 0.96, c, z + 0.21)
+  d.text(ranks[i % 13] + suits[suit(i)], x - 0.41, y - 0.93, 0.36, c, z + 0.035, 0.82)
+  d.text(suits[suit(i)], x, y + 0.15, 0.96, c, z + 0.036)
 }
 export function handValue(a) {
   let sum = 0,
@@ -90,7 +90,7 @@ export function blackjack(seed) {
           v,
           7.5 + (j - (list.length - 1) / 2) * dx,
           y,
-          j * 0.45,
+          j * 0.07,
           list === player || j !== 1 || !!g.result,
         ),
       )
@@ -245,7 +245,7 @@ export function solitaire(seed, draw = 1) {
           stack[i],
           x,
           y + (dy || 0) * i,
-          0.45 * i,
+          dy ? 0.07 * i : 0,
           type !== 'stock' && !(i < covered[col]),
           selected?.stack === stack && i >= selected.idx,
         )

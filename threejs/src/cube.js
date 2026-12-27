@@ -55,7 +55,7 @@ export function cube(seed, solid) {
   const group = new T.Group()
   group.position.set(6.3, -4.8, 0)
   group.scale.setScalar(1.76)
-  group.rotation.set(0.51, -0.61, 0, 'XYZ')
+  group.rotation.set(0, -0.42, 0, 'XYZ')
   const blocks = []
   if (solid) {
     const geom = new RoundedBoxGeometry(0.978, 0.978, 0.978, 2, 0.08)

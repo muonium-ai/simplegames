@@ -8,10 +8,12 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
     "smoke": "node tests/smoke.js",
-    "covers": "node tests/covers.js"
+    "covers": "node tests/covers.js",
+    "video": "node tests/video.js"
   },
   "dependencies": {
     "chess.js": "1.4.0",
+    "mediabunny": "1.66.8",
     "three": "0.188.0"
   },
   "devDependencies": {
