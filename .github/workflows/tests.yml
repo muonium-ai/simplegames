@@ -7,6 +7,9 @@ permissions:
 
 jobs:
   test:
+    defaults:
+      run:
+        working-directory: python
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -27,3 +30,21 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           TIMEOUT_SECS: "3"
         run: xvfb-run -a ./play-all-auto.sh
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: threejs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: threejs/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run smoke
