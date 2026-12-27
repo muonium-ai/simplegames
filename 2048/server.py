@@ -2,10 +2,9 @@
 from os import environ
 environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'  # Hide pygame support prompt
 import threading
-import uuid
 import io
 from flask import Flask, jsonify, request, send_file
-from game_2048.game import Game2048
+from game_2048.session import ServerGame
 from game_2048.gui import GameGUI, TextRenderer
 from game_2048.constants import (
     BACKGROUND,
@@ -15,30 +14,6 @@ from game_2048.constants import (
     WINDOW_WIDTH,
 )
 import pygame
-
-class ServerGame(Game2048):
-    def __init__(self):
-        super().__init__()
-        self.game_id = str(uuid.uuid4())
-        self.game_won = False
-        self.game_over = False
-
-    def reset(self):
-        super().__init__()
-        self.game_id = str(uuid.uuid4())
-        self.game_won = False
-        self.game_over = False
-
-    def get_state_dict(self):
-        status = "won" if self.game_won else "over" if self.game_over else "ongoing"
-        return {
-            "game_id": self.game_id,
-            "state": self.grid,
-            "score": self.score,
-            "total_moves": self.total_moves,
-            "max_tile": self.max_tile,
-            "status": status
-        }
 
 class ServerGUI(GameGUI):
     def __init__(self, server_game):

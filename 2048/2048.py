@@ -1,12 +1,21 @@
 from os import environ
 environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'  # Hide pygame support prompt
 import argparse
-import json
 import os
 import sys
 import time
 import pygame
-import random
+from pathlib import Path
+
+# Keep direct "python <folder>/<script>.py" launches working.
+if not __package__:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+import game_support as support
+
+from game_2048.game import Game2048, MILESTONES as ALL_MILESTONES
+from game_2048.constants import (
+    GAME_SIZE, BACKGROUND, EMPTY_CELL, TILE_COLORS, TEXT_DARK, TEXT_LIGHT,
+)
 
 # Window size
 WINDOW_WIDTH = 400
@@ -15,188 +24,42 @@ WINDOW_HEIGHT = 560
 # Persistence
 SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'saved_progress.json')
 
-# Full milestone ladder used for HUD/level panel (smaller tiles first)
-ALL_MILESTONES = [128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
-
 # Milestone announcement duration (ms) - non-blocking overlay
 MILESTONE_ANNOUNCE_MS = 1000
 
-# Game size
-GAME_SIZE = 4
-
-# Colors
-BACKGROUND = (187, 173, 160)
-EMPTY_CELL = (205, 193, 180)
-TILE_COLORS = {
-    2: (238, 228, 218),
-    4: (237, 224, 200),
-    8: (242, 177, 121),
-    16: (245, 149, 99),
-    32: (246, 124, 95),
-    64: (246, 94, 59),
-    128: (237, 207, 114),
-    256: (237, 204, 97),
-    512: (237, 200, 80),
-    1024: (237, 197, 63),
-    2048: (237, 194, 46),
-    4096: (237, 190, 30),
-    8192: (237, 185, 20),
-    16384: (236, 180, 15),
-    32768: (236, 175, 10),
-    65536: (236, 170, 5)
-}
-TEXT_DARK = (119, 110, 101)
-TEXT_LIGHT = (249, 246, 242)
 
 def load_saved_progress():
-    """Load persisted personal-best milestone. Returns int (0 if missing/invalid)."""
     try:
-        with open(SAVE_PATH, 'r') as f:
-            data = json.load(f)
-        return int(data.get('highest_milestone', 0))
-    except (OSError, ValueError, TypeError):
+        return int(support.read_progress(SAVE_PATH).get("highest_milestone", 0))
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
 def save_progress(highest_milestone):
-    """Persist personal-best milestone to gitignored save file."""
-    try:
-        with open(SAVE_PATH, 'w') as f:
-            json.dump({'highest_milestone': int(highest_milestone)}, f)
-    except OSError:
-        pass
+    support.save_progress(SAVE_PATH, highest_milestone=int(highest_milestone))
 
 
-class Game:
+class Game(Game2048):
+    """Attach the desktop HUD and personal best to the shared board."""
     def __init__(self):
-        self.grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
-        self.score = 0
-        self.total_moves = 0  # Add moves counter
-        self.highest_tile = 0
-        self.max_tile = 2    # Add max tile tracker
-        # Track all milestones (including the smaller 128/256/512/1024 tier
-        # used by the Levels-reached panel) so we can show progression.
-        self.milestones = {m: False for m in ALL_MILESTONES}
-        # Highest milestone reached this run (0 if none yet) - powers HUD "Level".
         self.current_level = 0
-        # Newly-unlocked milestone announcement (value, expires_at_ms).
         self.milestone_announce = None
-        # Personal best across runs, loaded from disk.
         self.personal_best = load_saved_progress()
-        # T-000114: monotonic timestamp at game start for milestone print
         self.start_time = time.monotonic()
-        self.add_new_tile()
-        self.add_new_tile()
-
-    def add_new_tile(self):
-        empty_cells = [(i, j) for i in range(GAME_SIZE) for j in range(GAME_SIZE) if self.grid[i][j] == 0]
-        if empty_cells:
-            i, j = random.choice(empty_cells)
-            self.grid[i][j] = 2 if random.random() < 0.9 else 4
+        super().__init__()
 
     def update_highest_tile(self):
-        current_max = max(max(row) for row in self.grid)
-        if current_max > self.highest_tile:
-            self.highest_tile = current_max
-            # Check milestones
-            newly_unlocked = []
-            for milestone in sorted(self.milestones.keys()):
-                if current_max >= milestone and not self.milestones[milestone]:
-                    self.milestones[milestone] = True
-                    newly_unlocked.append(milestone)
-                    print(f"Achievement Unlocked: {milestone}!")
-                    # T-000114: terminal print with monotonic elapsed-from-start
-                    elapsed = time.monotonic() - self.start_time
-                    print(f"[2048] Milestone {milestone} reached in {elapsed:.2f}s", flush=True)
-            if newly_unlocked:
-                top = max(newly_unlocked)
-                # Current "level" tracks the highest milestone unlocked this run.
-                if top > self.current_level:
-                    self.current_level = top
-                # Trigger non-blocking ~1s announcement overlay.
-                self.milestone_announce = (
-                    top,
-                    pygame.time.get_ticks() + MILESTONE_ANNOUNCE_MS,
-                )
-                # Persist if it beats the saved personal best.
-                if top > self.personal_best:
-                    self.personal_best = top
-                    save_progress(self.personal_best)
+        super().update_highest_tile()
+        for milestone, reached in self.milestones.items():
+            if reached and milestone > self.current_level:
+                self.current_level = milestone
+                elapsed = time.monotonic() - self.start_time
+                print(f"[2048] Milestone {milestone} reached in {elapsed:.2f}s", flush=True)
+                self.milestone_announce = (milestone, pygame.time.get_ticks() + MILESTONE_ANNOUNCE_MS)
+                if milestone > self.personal_best:
+                    self.personal_best = milestone
+                    save_progress(milestone)
 
-    def move(self, direction):
-        original_grid = [row[:] for row in self.grid]
-        moved = False
-
-        if direction in ['UP', 'DOWN']:
-            self.transpose()
-        if direction in ['RIGHT', 'DOWN']:
-            self.reverse()
-
-        self.compress()
-        score_added = self.merge()
-        self.compress()
-
-        if direction in ['RIGHT', 'DOWN']:
-            self.reverse()
-        if direction in ['UP', 'DOWN']:
-            self.transpose()
-
-        # Check if the grid changed
-        if original_grid != self.grid:
-            moved = True
-            self.score += score_added
-            self.total_moves += 1  # Increment moves counter
-            self.add_new_tile()
-            self.update_highest_tile()
-            self.max_tile = max(max(row) for row in self.grid)  # Update max tile
-
-        return moved
-
-    def compress(self):
-        new_grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
-        for i in range(GAME_SIZE):
-            pos = 0
-            for j in range(GAME_SIZE):
-                if self.grid[i][j] != 0:
-                    new_grid[i][pos] = self.grid[i][j]
-                    pos += 1
-        self.grid = new_grid
-
-    def merge(self):
-        score_added = 0
-        for i in range(GAME_SIZE):
-            for j in range(GAME_SIZE - 1):
-                if self.grid[i][j] != 0 and self.grid[i][j] == self.grid[i][j + 1]:
-                    self.grid[i][j] *= 2
-                    score_added += self.grid[i][j]
-                    self.grid[i][j + 1] = 0
-        return score_added
-
-    def reverse(self):
-        self.grid = [row[::-1] for row in self.grid]
-
-    def transpose(self):
-        self.grid = [[self.grid[j][i] for j in range(GAME_SIZE)] for i in range(GAME_SIZE)]
-
-    def is_game_over(self):
-        # Check for empty cells
-        if any(0 in row for row in self.grid):
-            return False
-
-        # Check for possible merges
-        for i in range(GAME_SIZE):
-            for j in range(GAME_SIZE):
-                current = self.grid[i][j]
-                # Check right
-                if j < GAME_SIZE - 1 and current == self.grid[i][j + 1]:
-                    return False
-                # Check down
-                if i < GAME_SIZE - 1 and current == self.grid[i + 1][j]:
-                    return False
-        return True
-
-    def has_won(self):
-        return self.highest_tile >= 65536
 
 def draw_text(window, text, font_size, x, y, color):
     # Adjust font size based on number of digits
@@ -256,36 +119,6 @@ def draw_levels_panel(window, game, top_y):
                     glyph_surf.get_rect(center=(cx + (chip_w - 4) // 2,
                                                 chip_y + chip_h // 2 + 8)))
 
-def _autoplay_pick_move(game):
-    """Tiny heuristic move picker for --autoplay mode.
-
-    Tries DOWN/LEFT/RIGHT/UP in that order and returns the first direction
-    that actually changes the board (computed via a cheap dry run). Falls
-    back to None if no direction changes anything (game over).
-    """
-    for direction in ('DOWN', 'LEFT', 'RIGHT', 'UP'):
-        # Cheap dry run: copy grid, simulate compress+merge+compress in that
-        # direction, compare to original.
-        original = [row[:] for row in game.grid]
-        if direction in ('UP', 'DOWN'):
-            game.transpose()
-        if direction in ('RIGHT', 'DOWN'):
-            game.reverse()
-        game.compress()
-        game.merge()
-        game.compress()
-        if direction in ('RIGHT', 'DOWN'):
-            game.reverse()
-        if direction in ('UP', 'DOWN'):
-            game.transpose()
-        changed = original != game.grid
-        # Restore
-        game.grid = original
-        if changed:
-            return direction
-    return None
-
-
 def main():
     parser = argparse.ArgumentParser(description="2048 Extended")
     parser.add_argument(
@@ -334,7 +167,7 @@ def main():
         if autoplay and not game.is_game_over():
             now_ms = pygame.time.get_ticks()
             if now_ms >= next_autoplay_move_ms:
-                direction = _autoplay_pick_move(game)
+                direction = game.pick_move()
                 if direction is not None:
                     game.move(direction)
                     pygame.display.set_caption(f'2048 Extended - Max Tile: {game.max_tile}')
@@ -428,7 +261,7 @@ def main():
         if autoplay and (game.is_game_over() or game.has_won()):
             outcome = "WIN" if game.has_won() else "LOSS"
             elapsed = time.monotonic() - round_start_time
-            print(f"[2048] {outcome} in {elapsed:.2f}s", flush=True)
+            support.RoundStats("2048", outcome, elapsed, game.metrics()).report()
             restart_deadline = pygame.time.get_ticks() + 1000
             while pygame.time.get_ticks() < restart_deadline:
                 for event in pygame.event.get():

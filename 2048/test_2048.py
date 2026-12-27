@@ -10,7 +10,10 @@ class TestGame2048(unittest.TestCase):
         state = self.game.get_state()
         self.assertEqual(state['score'], 0)
         self.assertEqual(state['moves'], 0)
-        self.assertEqual(state['max_tile'], 2)
+        tiles = [value for row in state['grid'] for value in row if value]
+        self.assertEqual(len(tiles), 2)
+        self.assertTrue(all(value in (2, 4) for value in tiles))
+        self.assertEqual(state['max_tile'], max(tiles))
 
     def test_move(self):
         self.game.add_new_tile = lambda: None
@@ -65,3 +68,25 @@ class TestGame2048(unittest.TestCase):
         ]
 
         self.assertTrue(self.game.is_game_over())
+
+    def test_preview_merges_once_and_preserves_state(self):
+        self.game.grid = [[2, 2, 4, 4]] + [[0]*4 for _ in range(3)]
+        original = [row[:] for row in self.game.grid]
+        for direction, expected in (("LEFT", [4, 8, 0, 0]), ("RIGHT", [0, 0, 4, 8])):
+            grid, score = self.game.preview(direction)
+            self.assertEqual(grid[0], expected)
+            self.assertEqual(score, 12)
+            self.assertEqual(self.game.grid, original)
+        self.game.grid = [list(row) for row in zip(*original)]
+        for direction, expected in (("UP", [4, 8, 0, 0]), ("DOWN", [0, 0, 4, 8])):
+            grid, score = self.game.preview(direction)
+            self.assertEqual([row[0] for row in grid], expected)
+            self.assertEqual(score, 12)
+        self.assertEqual(self.game.score, 0)
+        self.assertEqual(self.game.total_moves, 0)
+
+    def test_milestone_and_win(self):
+        self.game.grid = [[32768, 32768, 0, 0]] + [[0]*4 for _ in range(3)]
+        self.game.move("LEFT")
+        self.assertTrue(self.game.has_won())
+        self.assertTrue(all(self.game.milestones.values()))

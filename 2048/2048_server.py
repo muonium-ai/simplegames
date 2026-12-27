@@ -1,149 +1,18 @@
 from os import environ
 environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'  # Hide pygame support prompt
 import pygame
-import random
 from flask import Flask, jsonify, request, send_file
-import uuid
 import threading
 import io
 
-# Pygame Window setup
-WINDOW_WIDTH = 400
-WINDOW_HEIGHT = 500
-GAME_SIZE = 4
-BACKGROUND = (187, 173, 160)
-EMPTY_CELL = (205, 193, 180)
-# Update TILE_COLORS dictionary with new values up to 65536
-TILE_COLORS = {
-    2: (238, 228, 218),
-    4: (237, 224, 200),
-    8: (242, 177, 121),
-    16: (245, 149, 99),
-    32: (246, 124, 95),
-    64: (246, 94, 59),
-    128: (237, 207, 114),
-    256: (237, 204, 97),
-    512: (237, 200, 80),
-    1024: (237, 197, 63),
-    2048: (237, 194, 46),
-    4096: (237, 190, 30),
-    8192: (237, 185, 20),
-    16384: (236, 180, 15),
-    32768: (236, 175, 10),
-    65536: (236, 170, 5)
-}
-TEXT_DARK = (119, 110, 101)
-TEXT_LIGHT = (249, 246, 242)
+from game_2048.constants import (
+    WINDOW_WIDTH, WINDOW_HEIGHT, GAME_SIZE, BACKGROUND, EMPTY_CELL,
+    TILE_COLORS, TEXT_DARK, TEXT_LIGHT,
+)
+from game_2048.session import ServerGame as Game
 
 app = Flask(__name__)
 
-# Game class
-class Game:
-    def __init__(self):
-        self.grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
-        self.score = 0
-        self.total_moves = 0  # Initialize total moves counter
-        self.game_id = str(uuid.uuid4())
-        self.add_new_tile()
-        self.add_new_tile()
-        self.game_won = False
-        self.game_over = False
-        self.max_tile = 2  # Initialize max tile
-        self.milestones = {2048: False, 4096: False, 8192: False, 
-                          16384: False, 32768: False, 65536: False}
-
-    def reset_game(self):
-        self.grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
-        self.score = 0
-        self.total_moves = 0  # Reset moves counter
-        self.game_id = str(uuid.uuid4())
-        self.game_won = False
-        self.game_over = False
-
-    def add_new_tile(self):
-        empty_cells = [(i, j) for i in range(GAME_SIZE) for j in range(GAME_SIZE) if self.grid[i][j] == 0]
-        if empty_cells:
-            i, j = random.choice(empty_cells)
-            self.grid[i][j] = 2 if random.random() < 0.9 else 4
-
-    def move(self, direction):
-        original_grid = [row[:] for row in self.grid]
-        moved = False
-
-        if direction in ['UP', 'DOWN']:
-            self.transpose()
-        if direction in ['RIGHT', 'DOWN']:
-            self.reverse()
-
-        self.compress()
-        score_added = self.merge()
-        self.compress()
-
-        if direction in ['RIGHT', 'DOWN']:
-            self.reverse()
-        if direction in ['UP', 'DOWN']:
-            self.transpose()
-
-        if original_grid != self.grid:
-            moved = True
-            self.score += score_added
-            self.total_moves += 1  # Increment total moves on each valid move
-            self.add_new_tile()
-            self.max_tile = self.get_max_tile()  # Update max tile after move
-
-        self.game_over = self.is_game_over()
-        self.game_won = self.has_won()
-        return moved
-
-    def compress(self):
-        new_grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
-        for i in range(GAME_SIZE):
-            pos = 0
-            for j in range(GAME_SIZE):
-                if self.grid[i][j] != 0:
-                    new_grid[i][pos] = self.grid[i][j]
-                    pos += 1
-        self.grid = new_grid
-
-    def merge(self):
-        score_added = 0
-        for i in range(GAME_SIZE):
-            for j in range(GAME_SIZE - 1):
-                if self.grid[i][j] != 0 and self.grid[i][j] == self.grid[i][j + 1]:
-                    self.grid[i][j] *= 2
-                    score_added += self.grid[i][j]
-                    self.grid[i][j + 1] = 0
-        return score_added
-
-    def reverse(self):
-        self.grid = [row[::-1] for row in self.grid]
-
-    def transpose(self):
-        self.grid = [[self.grid[j][i] for j in range(GAME_SIZE)] for i in range(GAME_SIZE)]
-
-    def is_game_over(self):
-        if any(0 in row for row in self.grid):
-            return False
-        for i in range(GAME_SIZE):
-            for j in range(GAME_SIZE):
-                current = self.grid[i][j]
-                if j < GAME_SIZE - 1 and current == self.grid[i][j + 1]:
-                    return False
-                if i < GAME_SIZE - 1 and current == self.grid[i + 1][j]:
-                    return False
-        return True
-
-    def has_won(self):
-        current_max = max(max(row) for row in self.grid)
-        # Check and update milestones
-        for milestone in sorted(self.milestones.keys()):
-            if current_max >= milestone and not self.milestones[milestone]:
-                self.milestones[milestone] = True
-                print(f"Achievement Unlocked: {milestone}!")
-        return current_max >= 65536
-
-    def get_max_tile(self):
-        return max(max(row) for row in self.grid)
 
 # API Endpoints
 game_instance = Game()
@@ -152,7 +21,7 @@ game_instance = Game()
 def start_game():
     global game_instance
     game_instance = Game()
-    return jsonify({"game_id": game_instance.game_id, "state": game_instance.grid, "score": game_instance.score, "total_moves": game_instance.total_moves, "status": "ongoing"}), 201
+    return jsonify(game_instance.get_state_dict(include_max=False)), 201
 
 @app.route('/move', methods=['POST'])
 def make_move():
@@ -165,16 +34,7 @@ def make_move():
         return jsonify({"error": "Invalid move direction"}), 400
 
     moved = game_instance.move(direction)
-    status = "won" if game_instance.game_won else "over" if game_instance.game_over else "ongoing"
-
-    return jsonify({
-        "game_id": game_instance.game_id,
-        "state": game_instance.grid,
-        "score": game_instance.score,
-        "total_moves": game_instance.total_moves,  # Include total moves in response
-        "status": status,
-        "moved": moved
-    })
+    return jsonify(**game_instance.get_state_dict(include_max=False), moved=moved)
 
 @app.route('/state', methods=['GET'])
 def get_state():
@@ -182,14 +42,7 @@ def get_state():
     if game_id is not None and game_id != game_instance.game_id:
         return jsonify({"error": "Unknown game_id"}), 404
 
-    status = "won" if game_instance.game_won else "over" if game_instance.game_over else "ongoing"
-    return jsonify({
-        "game_id": game_instance.game_id,
-        "state": game_instance.grid,
-        "score": game_instance.score,
-        "total_moves": game_instance.total_moves,  # Include total moves in response
-        "status": status
-    })
+    return jsonify(game_instance.get_state_dict(include_max=False))
 
 @app.route('/screenshot', methods=['GET'])
 def screenshot():
@@ -234,7 +87,8 @@ def main():
     pygame.display.set_caption('2048 Extended')
     clock = pygame.time.Clock()
 
-    threading.Thread(target=run_flask).start()
+    # Closing the game window should also release the local API port.
+    threading.Thread(target=run_flask, daemon=True).start()
 
     # Display initial game reset screen
     reset_screen(window, game_instance.game_id)

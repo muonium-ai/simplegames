@@ -1,2 +1,7 @@
-pygame
-chess
+pygame>=2.5
+chess>=1.10
+flask>=3.0
+kociemba>=1.2
+numpy>=1.26
+PyOpenGL>=3.1
+requests>=2.31

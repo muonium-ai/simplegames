@@ -1,20 +1,25 @@
 from os import environ
 environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'  # Hide pygame support prompt
 import pygame
-import random
 import sys
 import time
-import importlib
-from enum import Enum
+from pathlib import Path
+
+if __package__:
+    from .mine_engine import Board, CellState, SOLVERS
+    from .board_controls import BoardControls, CELL_SIZE, HEADER_HEIGHT
+else:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+    from mine_engine import Board, CellState, SOLVERS
+    from board_controls import BoardControls, CELL_SIZE, HEADER_HEIGHT
+import game_support as support
 
 # Constants
-CELL_SIZE = 32
 GRID_WIDTH = 30
 GRID_HEIGHT = 16
 MINE_COUNT = 99
 WINDOW_WIDTH = GRID_WIDTH * CELL_SIZE
 WINDOW_HEIGHT = GRID_HEIGHT * CELL_SIZE + 100  # Extra height for header
-HEADER_HEIGHT = 70  # Adjusted for header height
 
 # Colors
 GRAY = (192, 192, 192)
@@ -39,18 +44,7 @@ NUMBER_COLORS = {
     8: GRAY
 }
 
-class CellState(Enum):
-    HIDDEN = 0
-    REVEALED = 1
-    FLAGGED = 2
-
-class Cell:
-    def __init__(self):
-        self.is_mine = False
-        self.state = CellState.HIDDEN
-        self.neighbor_mines = 0
-
-class Minesweeper:
+class Minesweeper(BoardControls, Board):
     def __init__(self, solver_name=None):
         pygame.init()  # Initialize Pygame
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -60,15 +54,8 @@ class Minesweeper:
         # Initialize font after pygame.init()
         self.font = pygame.font.Font(None, 36)
 
-        # Assign grid dimensions as instance attributes
-        self.GRID_WIDTH = GRID_WIDTH
-        self.GRID_HEIGHT = GRID_HEIGHT
-
-        # Load specified solver
         self.solver_name = solver_name
-        self.solver = self.load_solver(solver_name)
-        self.is_solver_active = self.solver is not None  # Determine if we're using a solver
-        self.step_count = 0  # Track the number of steps taken by the solver
+        self.is_solver_active = solver_name is not None
 
         # Game-Lost modal buttons (manual mode only; solver runs auto-restart
         # via the T-000117 path). Fixed-position rects so click hit-testing
@@ -83,142 +70,14 @@ class Minesweeper:
 
         self.reset_game()
 
-    # Explicit allowlist of solver module names under solvers/.
-    # Validating against this list before importlib.import_module prevents
-    # arbitrary module loading via crafted CLI input.
-    ALLOWED_SOLVERS = {"random_solver", "basic_solver", "subset_solver", "csp_solver"}
-
-    def load_solver(self, solver_name):
-        """Dynamically load a solver from the solvers folder, if specified."""
-        if solver_name is None:
-            return None
-        if solver_name not in self.ALLOWED_SOLVERS:
-            print(
-                f"Solver '{solver_name}' is not allowed. "
-                f"Valid solvers: {', '.join(sorted(self.ALLOWED_SOLVERS))}"
-            )
-            sys.exit(1)
-        try:
-            solver_module = importlib.import_module(f'solvers.{solver_name}')
-            SolverClass = getattr(solver_module, 'Solver')
-            print(f"Using solver: {solver_name}")  # Print solver name
-            return SolverClass(self)
-        except (ModuleNotFoundError, AttributeError) as e:
-            print(f"Error loading solver '{solver_name}': {e}")
-            return None
-
-    def reset_game(self):
-        self.grid = [[Cell() for _ in range(GRID_WIDTH)] for _ in range(GRID_HEIGHT)]
-        self.game_over = False
-        self.victory = False
-        self.step_count = 0  # Reset step count on a new game
-        # Defer mine placement until the first click so it can be made safe.
-        self.mines_placed = False
-
-    def place_mines(self, safe_cells=None):
-        """Randomly place mines on the grid, avoiding any cells in safe_cells."""
-        safe_cells = set(safe_cells) if safe_cells else set()
-        candidate_cells = [
-            (x, y)
-            for x in range(GRID_WIDTH)
-            for y in range(GRID_HEIGHT)
-            if (x, y) not in safe_cells
-        ]
-        mine_count = min(MINE_COUNT, len(candidate_cells))
-        mine_positions = random.sample(candidate_cells, mine_count)
-
-        for x, y in mine_positions:
-            self.grid[y][x].is_mine = True
-
-        for y in range(GRID_HEIGHT):
-            for x in range(GRID_WIDTH):
-                if not self.grid[y][x].is_mine:
-                    count = sum(
-                        1 for dx in [-1, 0, 1] for dy in [-1, 0, 1]
-                        if 0 <= x + dx < GRID_WIDTH and 0 <= y + dy < GRID_HEIGHT
-                        and self.grid[y + dy][x + dx].is_mine
-                    )
-                    self.grid[y][x].neighbor_mines = count
-
-    def _ensure_mines_placed(self, click_x, click_y):
-        """Place mines on first click, excluding the clicked cell and its 8 neighbors."""
-        if self.mines_placed:
-            return
-        safe_cells = {
-            (click_x + dx, click_y + dy)
-            for dx in (-1, 0, 1)
-            for dy in (-1, 0, 1)
-            if 0 <= click_x + dx < GRID_WIDTH and 0 <= click_y + dy < GRID_HEIGHT
-        }
-        self.place_mines(safe_cells=safe_cells)
-        self.mines_placed = True
-
-    def reveal_cell(self, x, y):
-        """Reveal a cell and print debug information about clicked cells."""
-        if not (0 <= x < GRID_WIDTH and 0 <= y < GRID_HEIGHT):
-            return
-        # Guarantee the first revealed cell is safe by placing mines now.
-        self._ensure_mines_placed(x, y)
-        cell = self.grid[y][x]
-        if cell.state != CellState.HIDDEN:
-            return
-        cell.state = CellState.REVEALED
-
-        # Print which cell is clicked
-        print(f"Revealed cell at ({x}, {y}), mine: {cell.is_mine}, neighbors: {cell.neighbor_mines}")
-
-        if cell.is_mine:
-            self.game_over = True
-            print("Game Over! Mine clicked.")
-            self.reveal_all_mines()
-        elif cell.neighbor_mines == 0:
-            self.reveal_adjacent_cells(x, y)
-
-        # Check for victory if no mine is clicked
-        self.check_victory()
-
-    def check_victory(self):
-        """Check if all non-mine cells are revealed, indicating victory."""
-        all_revealed = all(
-            cell.state == CellState.REVEALED or cell.is_mine
-            for row in self.grid for cell in row
-        )
-        if all_revealed:
-            self.victory = True
-            print("Victory! All non-mine cells revealed.")
-
-    def reveal_adjacent_cells(self, x, y):
-        for dx in [-1, 0, 1]:
-            for dy in [-1, 0, 1]:
-                nx, ny = x + dx, y + dy
-                if (dx != 0 or dy != 0) and (0 <= nx < GRID_WIDTH) and (0 <= ny < GRID_HEIGHT):
-                    self.reveal_cell(nx, ny)
+    def reset_game(self, seed=None):
+        self.reset_board(GRID_WIDTH, GRID_HEIGHT, MINE_COUNT, seed)
+        self.step_count = 0
+        self.solver = self.load_solver(self.solver_name) if self.is_solver_active else None
 
     def handle_click(self, pos, right_click=False):
-        if self.is_solver_active:
-            return  # Ignore clicks when a solver is running
-
-        x = pos[0] // CELL_SIZE
-        y = (pos[1] - HEADER_HEIGHT) // CELL_SIZE
-        if not (0 <= x < GRID_WIDTH and 0 <= y < GRID_HEIGHT):
-            return
-        cell = self.grid[y][x]
-        if right_click:
-            if cell.state == CellState.HIDDEN:
-                cell.state = CellState.FLAGGED
-            elif cell.state == CellState.FLAGGED:
-                cell.state = CellState.HIDDEN
-        else:
-            self.reveal_cell(x, y)
-
-    def reveal_all_mines(self):
-        # Reveal unflagged mines only; preserve FLAGGED state so the solver's
-        # correct flags survive the post-mortem (and remain countable).
-        for y in range(GRID_HEIGHT):
-            for x in range(GRID_WIDTH):
-                cell = self.grid[y][x]
-                if cell.is_mine and cell.state != CellState.FLAGGED:
-                    cell.state = CellState.REVEALED
+        if not self.is_solver_active:
+            super().handle_click(pos, right_click)
 
     def run(self):
         running = True
@@ -229,11 +88,7 @@ class Minesweeper:
                 self.step_count += 1
                 move = self.solver.next_move()
                 if move:
-                    x, y, action = move
-                    if action == 'reveal':
-                        self.reveal_cell(x, y)
-                    elif action == 'flag':
-                        self.grid[y][x].state = CellState.FLAGGED
+                    self.play(*move)
 
                     # Calculate hidden cells and mines remaining
                     hidden_cells = sum(1 for row in self.grid for cell in row if cell.state == CellState.HIDDEN)
@@ -278,22 +133,7 @@ class Minesweeper:
             if self.is_solver_active and (self.game_over or self.victory):
                 outcome = "WIN" if self.victory else "LOSS"
                 elapsed = time.monotonic() - self._round_start_time
-                # Progress made before the game ended. reveal_all_mines now
-                # preserves FLAGGED state, so the count reflects real flags.
-                opened = sum(
-                    1 for row in self.grid for c in row
-                    if c.state == CellState.REVEALED and not c.is_mine
-                )
-                flagged = sum(
-                    1 for row in self.grid for c in row
-                    if c.state == CellState.FLAGGED
-                )
-                safe_total = GRID_WIDTH * GRID_HEIGHT - MINE_COUNT
-                print(
-                    f"[minesweeper-solver] {outcome} in {elapsed:.2f}s "
-                    f"— flagged {flagged}/{MINE_COUNT}, opened {opened}/{safe_total}",
-                    flush=True,
-                )
+                support.RoundStats("minesweeper-solver", outcome, elapsed, self.metrics()).report()
                 restart_deadline = pygame.time.get_ticks() + 1000
                 while pygame.time.get_ticks() < restart_deadline:
                     for event in pygame.event.get():
@@ -410,8 +250,13 @@ if __name__ == "__main__":
         default=None,
         help=argparse.SUPPRESS,
     )
+    parser.add_argument("--seed", type=int)
     args = parser.parse_args()
 
     solver_name = args.solver if args.solver is not None else args.solver_positional
+    if solver_name is not None and solver_name not in SOLVERS:
+        parser.error(f"Unknown solver. Choose from {SOLVERS}")
     game = Minesweeper(solver_name)
+    if args.seed is not None:
+        game.reset_game(args.seed)
     game.run()

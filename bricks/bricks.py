@@ -6,9 +6,14 @@ import sys
 import random
 import math
 import os
-import json
 import time
 import argparse
+from pathlib import Path
+
+# Keep direct "python <folder>/<script>.py" launches working.
+if not __package__:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+import game_support as support
 
 # --- Constants ---
 WINDOW_WIDTH = 1000  # increased width
@@ -637,22 +642,12 @@ def create_bricks(level=1):
     return bricks
 
 def load_progress():
-    """Read saved highest level reached. Returns int >= 1."""
-    try:
-        with open(SAVE_FILE, "r") as f:
-            data = json.load(f)
-        return max(1, min(TOTAL_LEVELS, int(data.get("highest_level", 1))))
-    except (OSError, ValueError, KeyError, json.JSONDecodeError):
-        return 1
+    return support.load_level(SAVE_FILE, TOTAL_LEVELS)
 
-def save_progress(highest_level):
-    """Persist highest level reached. Best-effort, never raises."""
-    try:
-        capped = max(1, min(TOTAL_LEVELS, int(highest_level)))
-        with open(SAVE_FILE, "w") as f:
-            json.dump({"highest_level": capped}, f)
-    except OSError:
-        pass
+
+def save_progress(level):
+    support.save_level(SAVE_FILE, level, TOTAL_LEVELS)
+
 
 def show_level_overlay(screen, font, clock, level_index, duration_ms=1000):
     """Show a 'Level N - Name' overlay for ~duration_ms, non-blocking so ESC works."""

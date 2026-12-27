@@ -4,9 +4,14 @@ import pygame
 import random
 import sys
 import os
-import json
 import time
 import argparse
+from pathlib import Path
+
+# Keep direct "python <folder>/<script>.py" launches working.
+if not __package__:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+import game_support as support
 
 pygame.init()
 
@@ -16,22 +21,11 @@ SAVED_PROGRESS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 
 
 def load_highest_level():
-    try:
-        with open(SAVED_PROGRESS_PATH, "r") as fh:
-            data = json.load(fh)
-        val = int(data.get("highest_level", 1))
-        return max(1, min(LEVEL_CAP, val))
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        return 1
+    return support.load_level(SAVED_PROGRESS_PATH, LEVEL_CAP)
 
 
 def save_highest_level(level):
-    try:
-        capped = max(1, min(LEVEL_CAP, int(level)))
-        with open(SAVED_PROGRESS_PATH, "w") as fh:
-            json.dump({"highest_level": capped}, fh)
-    except (OSError, ValueError, TypeError):
-        pass
+    support.save_level(SAVED_PROGRESS_PATH, level, LEVEL_CAP)
 
 
 def parse_argv_level():

@@ -29,29 +29,28 @@ else
   printf "      install coreutils (brew install coreutils) for cleaner timeout handling.\n" >&2
 fi
 
-# Each entry: "name|command-and-args"
-# Skipped (no autoplay or out of scope): 2048, klondike, solitaire, multi-snake,
-# minesweeper (tier 1 single-player only), chess (needs PGN), 2048-server.
+# play.py supplies the native arguments and selects a default solver.
 GAMES=(
-  "asteroid|asteroid/asteroid.py --autoplay"
-  "blackjack|card_games/blackjack/blackjack.py --autoplay"
-  "bricks|bricks/bricks.py --autoplay"
-  "chess-autoplay|chess/chess_autoplay.py"
-  "chess-game|chess-game/main.py --white minimax --black minimax --delay 0"
-  "flappybird|flappybird/flappy_bird.py --autoplay"
-  "gameoflife|gameoflife/gameoflife.py"
-  "genetic-car|genetic_car/genetic_car.py"
-  "grid-maze|mazes/grid_maze.py --autoplay"
-  "hex-maze|mazes/hexagonal_maze.py --autoplay"
-  "minesweeper-probability|minesweeper/minesweeper_with_probability.py --autoplay"
-  "minesweeper-solver|minesweeper/minesweeper_with_solver.py --solver random_solver"
-  "pong|pong/pong.py --autoplay both"
-  "rubiks|rubiks_cube/rubiks_cube.py --autoplay"
-  "rubiks-3d|rubiks_cube/rubiks_cube_3d.py --autoplay"
-  "snake|snake/snake.py --autoplay"
-  "spaceinvaders|spaceinvaders/spaceinvaders.py --autoplay"
-  "sudoku|sudoku/main.py --solver basic_solver"
-  "tetris|tetris/tetris.py --autoplay"
+  2048
+  asteroid
+  blackjack
+  bricks
+  chess-autoplay
+  chess-game
+  flappybird
+  gameoflife
+  genetic-car
+  grid-maze
+  hex-maze
+  minesweeper-probability
+  minesweeper-solver
+  pong
+  rubiks
+  rubiks-3d
+  snake
+  spaceinvaders
+  sudoku
+  tetris
 )
 
 start_at=""
@@ -63,7 +62,7 @@ fi
 if [[ -n "$start_at" ]]; then
   found=0
   for entry in "${GAMES[@]}"; do
-    name="${entry%%|*}"
+    name="$entry"
     if [[ "$name" == "$start_at" ]]; then
       found=1
       break
@@ -73,7 +72,7 @@ if [[ -n "$start_at" ]]; then
     printf "error: --from '%s' is not a known game.\n" "$start_at" >&2
     printf "known games:\n" >&2
     for entry in "${GAMES[@]}"; do
-      printf "  %s\n" "${entry%%|*}" >&2
+      printf "  %s\n" "$entry" >&2
     done
     exit 1
   fi
@@ -99,8 +98,8 @@ printf "Ctrl-C here to abort the whole sequence.\n\n"
 
 for entry in "${GAMES[@]}"; do
   i=$((i + 1))
-  name="${entry%%|*}"
-  cmd="${entry#*|}"
+  name="$entry"
+  cmd="play.py $name --autoplay"
 
   if [[ $seen_start -eq 0 ]]; then
     if [[ "$name" == "$start_at" ]]; then
@@ -160,3 +159,7 @@ printf "  succeeded:  %d\n" "$succeeded"
 printf "  timed out:  %d (treated as clean stop)\n" "$timed_out"
 printf "  failed:     %d\n" "$failed"
 printf "========================================\n"
+
+if [[ $failed -gt 0 ]]; then
+  exit 1
+fi

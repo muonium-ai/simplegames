@@ -175,3 +175,6 @@ flappybird/saved_progress.json
 bricks/saved_progress.json
 sudoku/saved_progress.json
 tetris/saved_progress.json
+
+# Local benchmark results and saved replays
+.simplegames/

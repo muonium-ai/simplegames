@@ -8,7 +8,6 @@ cell (lowest local mine fraction from any adjacent constraint, falling
 back to the global base probability)."""
 from collections import deque
 
-from minesweeper_with_solver import MINE_COUNT
 
 
 def _neighbors(x, y, w, h):
@@ -26,11 +25,6 @@ class Solver:
         self.game = game
         self.queue = deque()
         self.first_move = True
-        # Resolved lazily on first next_move(): game.grid doesn't exist
-        # yet when load_solver runs Solver(game). Pulling CellState from
-        # a live cell avoids the __main__-vs-imported double-Enum trap
-        # where `from minesweeper_with_solver import CellState` returns a
-        # different Enum class than the one the framework's cells use.
         self.CellState = None
 
     def _resolve_cell_state(self):
@@ -91,7 +85,7 @@ class Solver:
         if not hidden_cells:
             return None
         flagged = self._flagged_count()
-        base = max(0, MINE_COUNT - flagged) / len(hidden_cells)
+        base = max(0, self.game.mine_count - flagged) / len(hidden_cells)
         best_prob = float("inf")
         best_cell = None
         for x, y in hidden_cells:

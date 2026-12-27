@@ -1,5 +1,3 @@
-import random
-
 class Solver:
     def __init__(self, game):
         self.game = game
@@ -13,6 +11,6 @@ class Solver:
         ]
         
         if hidden_cells:
-            x, y = random.choice(hidden_cells)
+            x, y = self.game.rng.choice(hidden_cells)
             return (x, y, 'reveal')
         return None

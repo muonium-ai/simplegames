@@ -1,0 +1,29 @@
+name: Game checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked dependencies
+        run: uv sync --locked --python 3.13
+      - name: Run regression tests
+        run: make test PY=.venv/bin/python
+      - name: Install virtual display and software OpenGL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libglu1-mesa libgl1-mesa-dri
+      - name: Smoke test autoplay games
+        env:
+          PY: .venv/bin/python
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          TIMEOUT_SECS: "3"
+        run: xvfb-run -a ./play-all-auto.sh

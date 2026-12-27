@@ -14,7 +14,6 @@ are skipped — their cells fall back to base probability for guessing.
 This bounds worst-case time per move."""
 from collections import defaultdict, deque
 
-from minesweeper_with_solver import MINE_COUNT
 
 MAX_CONFIGS = 50000
 
@@ -35,9 +34,6 @@ class Solver:
         self.queue = deque()
         self.first_move = True
         self._last_probs = {}
-        # Resolved lazily on first next_move(): game.grid doesn't exist
-        # yet when load_solver runs Solver(game). Pulling CellState from
-        # a live cell avoids the __main__-vs-imported double-Enum trap.
         self.CellState = None
 
     def _resolve_cell_state(self):
@@ -201,7 +197,7 @@ class Solver:
         if not hidden_cells:
             return None
         flagged = self._flagged_count()
-        mines_left = max(0, MINE_COUNT - flagged)
+        mines_left = max(0, self.game.mine_count - flagged)
         # Residual mines outside enumerated frontier are spread over interior cells.
         interior = [c for c in hidden_cells if c not in self._last_probs]
         if interior:

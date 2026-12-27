@@ -4,10 +4,15 @@ environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'  # Hide pygame support prompt
 import argparse
 import os
 import sys
-import json
 import time
 import pygame
 import random
+from pathlib import Path
+
+# Keep direct "python <folder>/<script>.py" launches working.
+if not __package__:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+import game_support as support
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -43,21 +48,12 @@ highest_level = 1
 
 def load_progress():
     global highest_level
-    try:
-        with open(SAVED_PROGRESS_FILE, "r") as f:
-            data = json.load(f)
-        lvl = int(data.get("highest_level", 1))
-        if 1 <= lvl <= MAX_LEVEL:
-            highest_level = lvl
-    except (OSError, ValueError, KeyError, TypeError):
-        highest_level = 1
+    highest_level = support.load_level(SAVED_PROGRESS_FILE, MAX_LEVEL)
+
 
 def save_progress():
-    try:
-        with open(SAVED_PROGRESS_FILE, "w") as f:
-            json.dump({"highest_level": highest_level}, f)
-    except OSError:
-        pass
+    support.save_level(SAVED_PROGRESS_FILE, highest_level, MAX_LEVEL)
+
 
 def play_music(music_file):
     if not music_enabled:

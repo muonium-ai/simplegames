@@ -1,18 +1,22 @@
 import random
-from typing import List, Tuple, Dict
-from game_2048.constants import GAME_SIZE
+from typing import Dict
+from .constants import GAME_SIZE
+
+MILESTONES = (128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536)
+
 
 class Game2048:
-    def __init__(self):
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed) if seed is not None else random
         self.grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
         self.score = 0
         self.total_moves = 0
         self.highest_tile = 0
         self.max_tile = 2
-        self.milestones = {2048: False, 4096: False, 8192: False, 
-                          16384: False, 32768: False, 65536: False}
+        self.milestones = dict.fromkeys(MILESTONES, False)
         self.add_new_tile()
         self.add_new_tile()
+        self.update_highest_tile()
 
     def get_state(self) -> Dict:
         return {
@@ -29,9 +33,8 @@ class Game2048:
         empty_cells = [(i, j) for i in range(GAME_SIZE) 
                       for j in range(GAME_SIZE) if self.grid[i][j] == 0]
         if empty_cells:
-            i, j = random.choice(empty_cells)
-            self.grid[i][j] = 2 if random.random() < 0.9 else 4
-            self.update_highest_tile()
+            i, j = self.rng.choice(empty_cells)
+            self.grid[i][j] = 2 if self.rng.random() < 0.9 else 4
 
     def update_highest_tile(self) -> None:
         current_max = max(max(row) for row in self.grid)
@@ -42,62 +45,54 @@ class Game2048:
                 if current_max >= milestone and not self.milestones[milestone]:
                     self.milestones[milestone] = True
 
-    def move(self, direction: str) -> bool:
-        original_grid = [row[:] for row in self.grid]
-        
-        if direction in ['UP', 'DOWN']:
-            self.transpose()
-        if direction in ['RIGHT', 'DOWN']:
-            self.reverse()
-
-        moved = False
-        score_added = 0
-        
-        # Compress and merge
-        self.compress()
-        score_added = self.merge()
-        self.compress()
-
-        if direction in ['RIGHT', 'DOWN']:
-            self.reverse()
-        if direction in ['UP', 'DOWN']:
-            self.transpose()
-
-        # Check if grid changed
-        if original_grid != self.grid:
-            moved = True
-            self.score += score_added
-            self.total_moves += 1
-            self.add_new_tile()
-
-        return moved
-
-    def compress(self) -> None:
-        new_grid = [[0 for _ in range(GAME_SIZE)] for _ in range(GAME_SIZE)]
-        for i in range(GAME_SIZE):
-            pos = 0
-            for j in range(GAME_SIZE):
-                if self.grid[i][j] != 0:
-                    new_grid[i][pos] = self.grid[i][j]
-                    pos += 1
-        self.grid = new_grid
-
-    def merge(self) -> int:
+    def preview(self, direction):
+        """Return the board and score delta without spawning a tile or mutating state."""
+        if direction not in ("UP", "DOWN", "LEFT", "RIGHT"):
+            raise ValueError(f"Unknown move: {direction}")
+        vertical = direction in ("UP", "DOWN")
+        reverse = direction in ("RIGHT", "DOWN")
+        rows = zip(*self.grid) if vertical else self.grid
+        result = []
         score = 0
-        for i in range(GAME_SIZE):
-            for j in range(GAME_SIZE-1):
-                if self.grid[i][j] == self.grid[i][j+1] and self.grid[i][j] != 0:
-                    self.grid[i][j] *= 2
-                    self.grid[i][j+1] = 0
-                    score += self.grid[i][j]
-        return score
+        for row in rows:
+            tiles = [tile for tile in row if tile]
+            if reverse:
+                tiles.reverse()
+            merged = []
+            i = 0
+            while i < len(tiles):
+                tile = tiles[i]
+                i += 1
+                if i < len(tiles) and tiles[i] == tile:
+                    tile *= 2
+                    score += tile
+                    i += 1
+                merged.append(tile)
+            merged.extend([0] * (GAME_SIZE - len(merged)))
+            result.append(merged[::-1] if reverse else merged)
+        if vertical:
+            result = [list(row) for row in zip(*result)]
+        return result, score
 
-    def reverse(self) -> None:
-        self.grid = [row[::-1] for row in self.grid]
+    def pick_move(self):
+        for direction in ("DOWN", "LEFT", "RIGHT", "UP"):
+            if self.preview(direction)[0] != self.grid:
+                return direction
+        return None
 
-    def transpose(self) -> None:
-        self.grid = [[self.grid[j][i] for j in range(GAME_SIZE)] 
-                    for i in range(GAME_SIZE)]
+    def move(self, direction: str) -> bool:
+        grid, score = self.preview(direction)
+        if grid == self.grid:
+            return False
+        self.grid = grid
+        self.score += score
+        self.total_moves += 1
+        self.add_new_tile()
+        self.update_highest_tile()
+        return True
+
+    def metrics(self):
+        return {"score": self.score, "moves": self.total_moves, "max_tile": self.max_tile}
 
     def is_game_over(self) -> bool:
         # Check for empty cells
